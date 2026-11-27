@@ -52,8 +52,8 @@
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "All",
         "browserRequirements": "Requires JavaScript",
-        "softwareVersion": "1.2.6",
-        "dateModified": "2026-11-17",
+        "softwareVersion": "1.2.8",
+        "dateModified": "2026-11-25",
         "inLanguage": ["id", "en"],
         "isAccessibleForFree": true,
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -150,8 +150,22 @@
             <div class="chat-scroll" id="chatScroll">
                 <div class="chat-inner">
                     <div class="welcome" id="welcome">
+                        <p class="welcome-eyebrow" data-i18n="appTagline">Reflecting Tomorrow</p>
                         <h1 class="welcome-title" id="welcomeTitle" data-i18n="welcomeTitle">Halo, ada yang bisa dibantu?</h1>
                         <p class="welcome-desc" data-i18n="welcomeDesc">Raia terhubung ke beberapa penyedia AI memakai API key milikmu sendiri. Chat tersimpan hanya di browser ini.</p>
+
+                        <section class="onboarding" id="onboarding" aria-labelledby="onboardTitle" hidden>
+                            <h2 class="onboarding-title" id="onboardTitle" data-i18n="onboardTitle">Mulai dalam 3 langkah</h2>
+                            <ol class="onboarding-steps">
+                                <li data-i18n="onboardStep1">Tambahkan API key di Pengaturan, atau pakai layanan gratis bawaan.</li>
+                                <li data-i18n="onboardStep2">Pilih model yang kamu mau. Model bisa diganti kapan saja.</li>
+                                <li data-i18n="onboardStep3">Tulis pesan di kotak bawah, lalu tekan Enter.</li>
+                            </ol>
+                            <div class="onboarding-actions">
+                                <button class="btn btn-secondary" id="onboardSkip" type="button" data-i18n="onboardDismiss">Mengerti</button>
+                                <button class="btn btn-primary" id="onboardOpenSettings" type="button" data-i18n="onboardOpen">Buka Pengaturan</button>
+                            </div>
+                        </section>
 
                         <div class="chips" id="chips">
                             <button class="chip" type="button" data-prompt-key="promptExplain">
@@ -184,6 +198,7 @@
                     </div>
 
                     <div class="messages" id="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+                    <div class="chips quick-replies" id="quickReplies" role="group" data-i18n-aria-label="quickRepliesLabel" aria-label="Saran balasan cepat" hidden></div>
                 </div>
             </div>
 
@@ -249,8 +264,8 @@
                         <p data-i18n="setDesc">Atur penyedia, model, dan API key kamu. Semua disimpan di browser ini.</p>
                     </header>
 
-                    <div class="card">
-                        <h2 class="card-title" data-i18n="provider">Penyedia</h2>
+                    <div class="card" id="generalCard">
+                        <h2 class="card-title" data-i18n="settingsGeneral">Umum</h2>
                         <div class="grid-2">
                             <div class="field">
                                 <label for="langSelect">
@@ -261,6 +276,32 @@
                                     <option value="en">English</option>
                                 </select>
                             </div>
+                            <div class="field">
+                                <label for="animSelect" data-i18n="animLabel">Animasi</label>
+                                <select id="animSelect">
+                                    <option value="off" data-i18n="animOff">Mati</option>
+                                    <option value="word" data-i18n="animWord">Per kata</option>
+                                    <option value="paragraph" data-i18n="animParagraph">Per paragraf</option>
+                                    <option value="typing" data-i18n="animTyping">Typing</option>
+                                    <option value="fade" data-i18n="animFade">Fade</option>
+                                    <option value="slide" data-i18n="animSlide">Slide</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label><input type="checkbox" id="quickRepliesToggle" checked /> <span data-i18n="quickRepliesEnable">Tampilkan saran balasan cepat</span></label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <h2 class="card-title" data-i18n="provider">Penyedia</h2>
+                        <div class="grid-2">
+                            
+                            <div class="field">
+                                <label for="fallbackSelect" data-i18n="fallbackLabel">Penyedia cadangan</label>
+                                <select id="fallbackSelect"></select>
+                            </div>
+                            
                             <div class="field">
                                 <label for="providerSelect" data-i18n="provider">Penyedia</label>
                                 <select id="providerSelect"></select>
@@ -344,7 +385,7 @@
                             </div>
                             <div class="field">
                                 <label for="customModel" data-i18n="customModelField">ID model</label>
-                                <input id="customModel" type="text" placeholder="contoh: model-chat-1" autocomplete="off" spellcheck="false" />
+                                <input id="customModel" type="text" data-i18n-placeholder="customModelPlaceholder" placeholder="contoh: model-chat-1" autocomplete="off" spellcheck="false" />
                             </div>
                             <div class="field">
                                 <label for="customApiKey" data-i18n="customKeyField">API key</label>
@@ -365,7 +406,7 @@
                                 <div class="range-head">
                                     <label for="tempRange" data-i18n="temp">Kreativitas</label>
                                     <span class="range-value" id="tempValue">0.7</span>
-                                    <input type="number" class="range-num" id="tempNum" min="0" max="2" step="0.1" inputmode="decimal" aria-label="Kreativitas, isi angka" />
+                                    <input type="number" class="range-num" id="tempNum" min="0" max="2" step="0.1" inputmode="decimal" data-i18n-aria-label="tempNumLabel" aria-label="Kreativitas, isi angka" />
                                 </div>
                                 <input type="range" id="tempRange" class="range-input" min="0" max="2" step="0.1" value="0.7" />
                                 <div class="range-scale" aria-hidden="true"><span>0</span><span>2</span></div>
@@ -374,7 +415,7 @@
                                 <div class="range-head">
                                     <label for="tokRange" data-i18n="maxTok">Panjang jawaban maks</label>
                                     <span class="range-value" id="tokValue">1024</span>
-                                    <input type="number" class="range-num" id="tokNum" min="256" max="8192" step="1" inputmode="numeric" aria-label="Panjang jawaban maks, isi angka" />
+                                    <input type="number" class="range-num" id="tokNum" min="256" max="8192" step="1" inputmode="numeric" data-i18n-aria-label="tokNumLabel" aria-label="Panjang jawaban maks, isi angka" />
                                 </div>
                                 <input type="range" id="tokRange" class="range-input" min="256" max="8192" step="1" value="1024" />
                                 <div class="range-scale" aria-hidden="true"><span>256</span><span>8192</span></div>
@@ -395,6 +436,10 @@
                                     <label for="proxyInput" data-i18n="proxy">Proxy CORS (opsional)</label>
                                     <input id="proxyInput" type="text" placeholder="Contoh: https://worker-kamu.workers.dev" data-i18n-placeholder="proxyPlaceholder" autocomplete="off" spellcheck="false" />
                                 </div>
+                                <div class="field">
+                                    <label><input type="checkbox" id="devModeToggle" /> <span data-i18n="devMode">Mode developer</span></label>
+                                    <p class="about-build" data-i18n="devModeHint">Menampilkan detail teknis error dan tombol salin.</p>
+                                </div>
                             </div>
                         </details>
                     </div>
@@ -410,6 +455,38 @@
                         </a>
                     </div>
                 </div>
+                <div class="card">
+                    <h2 class="card-title" data-i18n="memoryTitle">Memori chat ini</h2>
+                    <div class="field">
+                        <label><input type="checkbox" id="memoryToggle" checked /> <span data-i18n="memoryEnable">Aktifkan memori untuk chat ini</span></label>
+                    </div>
+                    <div class="field">
+                        <label for="memoryText" data-i18n="memoryLabel">Catatan</label>
+                        <textarea id="memoryText" rows="4" maxlength="2000" data-i18n-placeholder="memoryPlaceholder" placeholder="Misalnya: saya sedang belajar Rust, jawab dengan contoh kode."></textarea>
+                        <p class="about-build" data-i18n="memoryHint">Dikirim sebagai konteks di setiap pesan dalam chat ini. Maksimal 2000 karakter.</p>
+                    </div>
+                    <button class="btn btn-secondary" id="clearMemory" type="button" data-i18n="memoryClear">Hapus memori</button>
+                </div>
+
+                <div class="card about-card">
+                <section class="about" aria-labelledby="aboutTitle">
+                    <h2 id="aboutTitle" class="about-title" data-i18n="aboutTitle">Tentang</h2>
+                    <p class="about-version" id="aboutVersion"></p>
+                    <p class="about-build"><span data-i18n="buildLabel">Build</span>: <span id="aboutBuild"></span></p>
+                    <div class="about-actions">
+                        <button class="btn btn-secondary" id="checkUpdateBtn" type="button">
+                            <svg class="icon icon-sm" aria-hidden="true"><use href="#i-rotate-ccw"/></svg>
+                            <span data-i18n="checkUpdate">Cek pembaruan</span>
+                        </button>
+                        <p class="about-status" id="updateStatus" role="status" aria-live="polite"></p>
+                    </div>
+                    <details class="about-changelog">
+                        <summary data-i18n="changelog">Changelog</summary>
+                        <ul id="changelogList"></ul>
+                    </details>
+                </section>
+                </div>
+
                 <div class="settings-foot">
                     <button class="btn btn-secondary" id="backToChat" type="button" data-i18n="backToChat">Kembali ke Chat</button>
                 </div>
@@ -428,7 +505,7 @@
                 <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
             </button>
         </div>
-        <ul class="model-list" id="modelSheetList" role="listbox" aria-label="Daftar model"></ul>
+        <ul class="model-list" id="modelSheetList" role="listbox" data-i18n-aria-label="modelListLabel" aria-label="Daftar model"></ul>
     </aside>
 
     <div class="drawer-overlay" id="drawerOverlay" aria-hidden="true"></div>

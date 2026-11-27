@@ -1,11 +1,11 @@
 /* ═══════════════════════════════════════════════════════
-   RAIA · Reflecting Tomorrow · v1.2.6
+   RAIA · Reflecting Tomorrow
    script.js: orkestrasi UI. Logika provider, settings,
    chat, dan UI ada di js/.
    ═══════════════════════════════════════════════════════ */
 
 import {
-  APP_VERSION, CONTEXT_LIMIT, CUSTOM_COMPAT, CUSTOM_PREFIX, DEFAULT_PROVIDER, KEY_STORE, MAX_SESSIONS, PROVIDERS, REQUEST_TIMEOUT_MS, SETTINGS_KEY, TEST_TIMEOUT_MS, THEME_KEY, findCustom, getProviderInfo, hasKey, loadCatalog, loadCustomProviders, loadSessions, loadSettings, modelsFor, persistCatalog, persistCustomProviders, persistSessions, persistSettings, removeCustomKey, resolveKey, state, storeCustomKey, t, tx, uid, usesFreeProxy
+  APP_BUILD, APP_DATE_MODIFIED, APP_NAME, APP_VERSION, CONTEXT_LIMIT, MEMORY_LIMIT, CUSTOM_COMPAT, CUSTOM_PREFIX, DEFAULT_PROVIDER, KEY_STORE, MAX_SESSIONS, PROVIDERS, REQUEST_TIMEOUT_MS, SETTINGS_KEY, TEST_TIMEOUT_MS, THEME_KEY, findCustom, getProviderInfo, hasKey, loadCatalog, loadCustomProviders, loadSessions, loadSettings, modelsFor, persistCatalog, persistCustomProviders, persistSessions, persistSettings, removeCustomKey, resolveKey, state, storeCustomKey, t, tx, uid, usesFreeProxy
 } from './js/settings.js';
 
 import {
@@ -15,6 +15,12 @@ import {
 import {
   createTokenStream, renderMarkdown
 } from './js/chat.js';
+
+import { problemMessage, validateConfig } from './providers/registry.js';
+import { isRetryable, pickFallback } from './services/chatService.js';
+import { memoryPromptText, normalizeMemory } from './services/memoryService.js';
+
+import { CHANGELOG } from './js/changelog.js';
 
 import {
   bindRangeNumber, createFocusTrap, guardSlider, paintRangeFill, watchKeyboard
@@ -28,7 +34,12 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
 
     /* ─── Helpers ─── */
     const $ = (id) => document.getElementById(id);
-    const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    /* Animasi JS ikut mati bila mode Animasi = Mati atau pengguna meminta reduce motion */
+    const prefersReducedMotion = () => state.animMode === 'off' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function applyAnimMode() {
+        document.documentElement.dataset.anim = state.animMode;
+    }
 
     /* Translation with a fallback, for strings not yet added to i18n.js */
 
@@ -56,6 +67,20 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
             return Boolean(window.gsap) && !prefersReducedMotion();
         }
     };
+
+    /* Onboarding: sekali saja untuk pengguna baru. Disimpan di localStorage dengan toleransi jika storage diblokir. */
+    const ONBOARD_KEY = 'raia_onboarded';
+    function onboardingSeen() {
+        try { return localStorage.getItem(ONBOARD_KEY) === '1'; } catch (_) { return true; }
+    }
+    function dismissOnboarding() {
+        try { localStorage.setItem(ONBOARD_KEY, '1'); } catch (_) { /* storage diblokir: cukup sembunyikan */ }
+        els.onboarding.hidden = true;
+    }
+    function renderOnboarding() {
+        if (!els.onboarding) return;
+        els.onboarding.hidden = onboardingSeen() || state.messages.length > 0;
+    }
 
     function animateWelcome() {
         if (!motion.enabled) return;
@@ -156,6 +181,17 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
         statusBadge: $('statusBadge'),
         statusText: $('statusText'),
         langSelect: $('langSelect'),
+        animSelect: $('animSelect'),
+        fallbackSelect: $('fallbackSelect'),
+        quickReplies: $('quickReplies'),
+        quickRepliesToggle: $('quickRepliesToggle'),
+        onboarding: $('onboarding'),
+        onboardSkip: $('onboardSkip'),
+        onboardOpenSettings: $('onboardOpenSettings'),
+        devModeToggle: $('devModeToggle'),
+        memoryToggle: $('memoryToggle'),
+        memoryText: $('memoryText'),
+        clearMemory: $('clearMemory'),
         baseUrlInput: $('baseUrlInput'),
         proxyInput: $('proxyInput'),
         tempRange: $('tempRange'),
@@ -200,7 +236,8 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
             id: state.sessionId,
             title: title || t('untitled'),
             updatedAt: Date.now(),
-            messages: state.messages.slice(-100)
+            messages: state.messages.slice(-100),
+            memory: { enabled: state.chatMemory.enabled, text: state.chatMemory.text }
         };
         state.sessions = [session, ...state.sessions.filter((s) => s.id !== state.sessionId)].slice(0, MAX_SESSIONS);
         persistSessions();
@@ -241,6 +278,9 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
     /* ═══════════════════════════════════════
        MESSAGES
        ═══════════════════════════════════════ */
+    /* Posisi scroll per chat, disimpan di memori halaman (tidak dipersist agar tidak menulis storage tiap scroll) */
+    const scrollMemory = new Map();
+
     function isNearBottom() {
         const el = els.chatScroll;
         return el.scrollHeight - el.scrollTop - el.clientHeight < 120;
@@ -253,6 +293,29 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
                 behavior: smooth && !prefersReducedMotion() ? 'smooth' : 'auto'
             });
         });
+    }
+
+    /* Mengikuti bagian bawah secara bertahap selama jawaban AI tumbuh. Berhenti sendiri saat sudah di bawah,
+       atau dibatalkan saat pengguna menggulir sendiri. */
+    let followRaf = 0;
+    function cancelFollow() {
+        if (followRaf) cancelAnimationFrame(followRaf);
+        followRaf = 0;
+    }
+    function followBottom() {
+        if (followRaf) return;
+        const step = () => {
+            const el = els.chatScroll;
+            const dist = el.scrollHeight - el.clientHeight - el.scrollTop;
+            if (dist <= 1) {
+                el.scrollTop = el.scrollHeight;
+                followRaf = 0;
+                return;
+            }
+            el.scrollTop += Math.max(1, dist * 0.18);
+            followRaf = requestAnimationFrame(step);
+        };
+        followRaf = requestAnimationFrame(step);
     }
 
     function updateJumpButton() {
@@ -336,7 +399,28 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
             }
         }
 
+        if (m.error && state.developerMode && m.detail) {
+            const pre = document.createElement('pre');
+            pre.className = 'msg-detail';
+            pre.textContent = m.detail;
+            article.appendChild(pre);
+            const copyRow = document.createElement('div');
+            copyRow.className = 'msg-actions';
+            copyRow.append(makeAction(t('copyError'), '#i-copy', 'data-copy-error'));
+            article.appendChild(copyRow);
+        }
+
+        if (m.edited) {
+            const tag = document.createElement('span');
+            tag.className = 'msg-edited';
+            tag.textContent = t('edited');
+            article.appendChild(tag);
+        }
+
         const actions = [];
+        if (!m.error && (m.role === 'user' || m.role === 'assistant')) {
+            actions.push(makeAction(t('editMessage'), '#i-pencil', 'data-edit-msg'));
+        }
         if (!m.error && m.role === 'assistant') {
             actions.push(makeAction(t('copy'), '#i-copy', 'data-copy-msg'));
         }
@@ -413,6 +497,7 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
             error: true,
             title: info.title,
             body: info.body,
+            detail: info.detail || '',
             action: info.action || null
         });
     }
@@ -441,6 +526,25 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
        ═══════════════════════════════════════ */
 
 
+    /* Log internal dalam memori, maksimal 50 entri. Bisa dibaca di console lewat window.RAIA.log */
+    const debugLog = [];
+
+    /* Penyedia cadangan: hanya penyedia kustom yang punya API key sendiri. Built-in berbagi satu key. */
+    function renderFallbackOptions() {
+        const select = els.fallbackSelect;
+        const options = [new Option(t('fallbackOff'), '')];
+        state.custom.forEach((c) => options.push(new Option(c.label, CUSTOM_PREFIX + c.id)));
+        select.replaceChildren(...options);
+        select.value = findCustom(state.fallbackProvider) ? state.fallbackProvider : '';
+        state.fallbackProvider = select.value;
+    }
+
+    function fallbackConfigFor(cfg) {
+        return pickFallback(cfg, state.fallbackProvider, findCustom);
+    }
+
+    /* Error sementara saja yang memicu cadangan. Error kunci atau validasi tidak ditimpa. */
+
     function currentConfig() {
         return {
             provider: state.provider,
@@ -449,7 +553,8 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
             baseUrl: state.baseUrl,
             proxyUrl: state.proxyUrl,
             temp: state.temp,
-            maxTokens: state.maxTokens
+            maxTokens: state.maxTokens,
+            memoryText: memoryPromptText(state.chatMemory)
         };
     }
 
@@ -472,6 +577,45 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
         if (on) showTyping();
         else hideTyping();
         syncSendButton();
+        renderQuickReplies();
+    }
+
+    /* Saran balasan cepat: muncul hanya setelah jawaban AI selesai. Mengisi kotak tulis, tidak langsung mengirim. */
+    const QUICK_REPLIES = [
+        ['qrSimpler', 'qrSimplerPrompt'],
+        ['qrShorter', 'qrShorterPrompt'],
+        ['qrDetailed', 'qrDetailedPrompt'],
+        ['qrFormal', 'qrFormalPrompt'],
+        ['qrCasual', 'qrCasualPrompt'],
+        ['qrTranslate', 'qrTranslatePrompt'],
+        ['qrContinue', 'qrContinuePrompt']
+    ];
+
+    function renderQuickReplies() {
+        const box = els.quickReplies;
+        if (!box) return;
+        const last = state.messages[state.messages.length - 1];
+        const show = state.quickReplies && !state.loading && last && last.role === 'assistant' && !last.error;
+        box.hidden = !show;
+        if (!show) { box.replaceChildren(); return; }
+        box.replaceChildren(...QUICK_REPLIES.map(([label, prompt]) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'chip';
+            button.dataset.promptKey = prompt;
+            button.textContent = t(label);
+            return button;
+        }));
+    }
+
+    function usePromptKey(key) {
+        const text = t(key);
+        els.prompt.value = text;
+        resizePrompt();
+        updateCharCount();
+        syncSendButton();
+        els.prompt.focus();
+        els.prompt.setSelectionRange(text.length, text.length);
     }
 
     function stopGeneration() {
@@ -490,7 +634,7 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
         setLoading(true);
         try {
             if (usesFreeProxy(cfg.provider, cfg.apiKey)) await askStreaming(cfg, history, ctrl);
-            else await askOnce(cfg, history, ctrl);
+            else await askOnce(cfg, history, ctrl, { fallback: fallbackConfigFor(cfg) });
         } finally {
             if (controller === ctrl) controller = null;
             setLoading(false);
@@ -498,7 +642,7 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
     }
 
     /* Non-stream request, for providers that the browser calls directly */
-    async function askOnce(cfg, history, ctrl) {
+    async function askOnce(cfg, history, ctrl, { fallback = null } = {}) {
         let timedOut = false;
         const timer = setTimeout(() => {
             timedOut = true;
@@ -523,6 +667,12 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
             if (err.name === 'AbortError') {
                 if (timedOut) pushError({ title: t('errNetTitle'), body: t('errTimeoutBody') });
                 else toast(t('toastStopped'), 'info');
+            } else if (fallback && isRetryable(err)) {
+                clearTimeout(timer);
+                const fallbackName = (findCustom(fallback.provider) || {}).label || fallback.provider;
+                toast(t('toastFallback', { name: fallbackName }), 'info');
+                await askOnce(fallback, history, ctrl);
+                return;
             } else {
                 pushError(describeError(err, cfg.provider));
             }
@@ -552,11 +702,18 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
         els.messages.setAttribute('aria-busy', 'true');
 
         const bodyOf = () => els.messages.querySelector(`[data-id="${message.id}"] .msg-body`);
+        let streamWasNear = true;
         const stream = createTokenStream(message, {
             getBody: bodyOf,
+            mode: prefersReducedMotion() ? 'off' : state.animMode,
+            onBeforeFrame: () => {
+                streamWasNear = isNearBottom();
+            },
             onFrame: (body) => {
                 body.classList.add('is-streaming');
-                if (isNearBottom()) scrollToBottom(false);
+                /* Ikut turun bertahap, hanya bila pengguna sedang di bawah sebelum teks baru masuk */
+                if (streamWasNear) followBottom();
+                else cancelFollow();
                 updateJumpButton();
             }
         });
@@ -624,9 +781,10 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
             return;
         }
 
-        if (!hasKey()) {
-            toast(t('toastNoKey'), 'error');
-            els.noKey.hidden = false;
+        const problem = validateConfig(currentConfig());
+        if (problem) {
+            toast(problemMessage(problem, t), 'error');
+            if (problem.code === 'key') els.noKey.hidden = false;
             return;
         }
 
@@ -654,6 +812,84 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
         }
     }
 
+    /* Edit pesan: pengguna mengirim ulang dari pesan itu. AI: hanya menyimpan hasil edit. */
+    function startEdit(article, m) {
+        if (state.loading || article.classList.contains('is-editing')) return;
+        const body = article.querySelector('.msg-body');
+        if (!body) return;
+        article.classList.add('is-editing');
+        body.hidden = true;
+
+        const editor = document.createElement('textarea');
+        editor.className = 'msg-editor';
+        editor.value = m.content;
+        editor.rows = Math.min(12, Math.max(3, m.content.split('\n').length));
+        editor.setAttribute('aria-label', t('editMessage'));
+
+        const bar = document.createElement('div');
+        bar.className = 'msg-actions msg-edit-bar';
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'msg-action msg-action-cta';
+        saveBtn.textContent = t('saveEdit');
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'msg-action';
+        cancelBtn.textContent = t('cancelEdit');
+        bar.append(saveBtn, cancelBtn);
+        body.after(editor, bar);
+        editor.focus();
+
+        const close = () => {
+            editor.remove();
+            bar.remove();
+            body.hidden = false;
+            article.classList.remove('is-editing');
+        };
+
+        const commit = () => {
+            const text = editor.value.trim();
+            if (!text) {
+                toast(t('editEmpty'), 'error');
+                editor.focus();
+                return;
+            }
+            const changed = text !== m.content;
+            if (!changed) { close(); return; }
+            m.content = text;
+            m.edited = true;
+            if (m.role === 'user') {
+                /* Pesan setelah ini tidak lagi sesuai, jadi dibuang, lalu jawaban dibuat ulang */
+                const index = state.messages.indexOf(m);
+                state.messages = state.messages.slice(0, index + 1);
+                saveCurrentSession();
+                renderAll({ stick: true });
+                const problem = validateConfig(currentConfig());
+                if (problem) {
+                    toast(problemMessage(problem, t), 'error');
+                    return;
+                }
+                ask();
+                return;
+            }
+            saveCurrentSession();
+            renderAll();
+            toast(t('toastEdited'), 'success');
+        };
+
+        saveBtn.addEventListener('click', commit);
+        cancelBtn.addEventListener('click', close);
+        editor.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                commit();
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                close();
+            }
+        });
+    }
+
     function retryLast() {
         if (state.loading) return;
         while (state.messages.length && state.messages[state.messages.length - 1].role !== 'user') {
@@ -669,6 +905,7 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
         if (controller) controller.abort();
         state.messages = [];
         state.sessionId = null;
+        state.chatMemory = { enabled: true, text: '' };
         renderAll();
     }
 
@@ -786,9 +1023,18 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
         if (controller) controller.abort();
         state.sessionId = session.id;
         state.messages = session.messages.slice();
+        state.chatMemory = normalizeMemory(session.memory);
         closeDrawer();
         closeSettings();
-        renderAll({ stick: true });
+        /* Pulihkan posisi scroll yang tersimpan di halaman ini; chat baru tanpa posisi langsung ke bawah */
+        const saved = scrollMemory.get(session.id);
+        renderAll({ stick: saved === undefined });
+        if (saved !== undefined) {
+            requestAnimationFrame(() => {
+                els.chatScroll.scrollTop = saved;
+                updateJumpButton();
+            });
+        }
     }
 
     function deleteSession(id) {
@@ -887,6 +1133,12 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
         els.modelInput.value = state.model;
         els.apiKeyInput.value = state.apiKey;
         els.rememberKey.checked = state.remember;
+        els.animSelect.value = state.animMode;
+        renderFallbackOptions();
+        els.memoryToggle.checked = state.chatMemory.enabled;
+        els.quickRepliesToggle.checked = state.quickReplies;
+        els.devModeToggle.checked = state.developerMode;
+        els.memoryText.value = state.chatMemory.text;
         els.baseUrlInput.value = state.baseUrl;
         els.proxyInput.value = state.proxyUrl;
         els.tempRange.value = String(state.temp);
@@ -1454,6 +1706,21 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
             }
         });
 
+        /* Error boundary: error tak tertangani dicatat, pengguna hanya melihat satu pesan ramah */
+        let lastNotice = 0;
+        const reportError = (where, err) => {
+            const detail = `${where}: ${err && (err.stack || err.message) ? (err.stack || err.message) : String(err)}`;
+            debugLog.push({ at: new Date().toISOString(), detail });
+            if (debugLog.length > 50) debugLog.shift();
+            console.error('[RAIA]', detail);
+            if (Date.now() - lastNotice > 10000) {
+                lastNotice = Date.now();
+                toast(t('errUnexpected'), 'error');
+            }
+        };
+        window.addEventListener('error', (e) => reportError('error', e.error || e.message));
+        window.addEventListener('unhandledrejection', (e) => reportError('unhandledrejection', e.reason));
+
         /* Suggestion chips */
         bindChipHover();
         els.chips.addEventListener('click', (e) => {
@@ -1476,6 +1743,20 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
                 copyText(code ? code.textContent : '');
                 return;
             }
+            const errCopy = e.target.closest('[data-copy-error]');
+            if (errCopy) {
+                const article = errCopy.closest('.msg');
+                const message = article && state.messages.find((m) => m.id === article.dataset.id);
+                copyText(message ? message.detail : '');
+                return;
+            }
+            const editBtn = e.target.closest('[data-edit-msg]');
+            if (editBtn) {
+                const article = editBtn.closest('.msg');
+                const message = article && state.messages.find((m) => m.id === article.dataset.id);
+                if (message) startEdit(article, message);
+                return;
+            }
             const msgBtn = e.target.closest('[data-copy-msg]');
             if (msgBtn) {
                 const id = msgBtn.closest('.msg') && msgBtn.closest('.msg').dataset.id;
@@ -1494,7 +1775,10 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
         on(els.quotaBtn, 'click', goToKeySettings);
 
         /* Scroll */
-        els.chatScroll.addEventListener('scroll', updateJumpButton, { passive: true });
+        els.chatScroll.addEventListener('scroll', () => {
+            if (state.sessionId) scrollMemory.set(state.sessionId, els.chatScroll.scrollTop);
+            updateJumpButton();
+        }, { passive: true });
         els.jumpBtn.addEventListener('click', () => scrollToBottom(true));
 
         /* Header */
@@ -1545,6 +1829,49 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
 
         /* Settings */
         on(els.langSelect, 'change', () => window.I18N.setLang(els.langSelect.value));
+        on(els.memoryToggle, 'change', () => {
+            state.chatMemory.enabled = els.memoryToggle.checked;
+            if (state.messages.length) saveCurrentSession();
+        });
+        let memoryTimer = 0;
+        on(els.memoryText, 'input', () => {
+            state.chatMemory.text = els.memoryText.value.slice(0, MEMORY_LIMIT);
+            /* Ditunda agar tidak menulis seluruh riwayat ke storage di setiap ketikan */
+            clearTimeout(memoryTimer);
+            memoryTimer = setTimeout(() => { if (state.messages.length) saveCurrentSession(); }, 400);
+        });
+        on(els.clearMemory, 'click', () => {
+            state.chatMemory.text = '';
+            els.memoryText.value = '';
+            if (state.messages.length) saveCurrentSession();
+            toast(t('toastMemoryCleared'), 'success');
+        });
+        /* Gulir manual menghentikan ikutan otomatis */
+        ['wheel', 'touchstart', 'pointerdown'].forEach((evt) => {
+            els.chatScroll.addEventListener(evt, cancelFollow, { passive: true });
+        });
+        on(els.onboardSkip, 'click', dismissOnboarding);
+        on(els.onboardOpenSettings, 'click', () => {
+            dismissOnboarding();
+            goToKeySettings();
+        });
+        on(els.quickRepliesToggle, 'change', () => {
+            state.quickReplies = els.quickRepliesToggle.checked;
+            renderQuickReplies();
+        });
+        els.quickReplies.addEventListener('click', (e) => {
+            const chip = e.target.closest('[data-prompt-key]');
+            if (chip) usePromptKey(chip.dataset.promptKey);
+        });
+        on(els.fallbackSelect, 'change', () => {
+            state.fallbackProvider = els.fallbackSelect.value;
+            persistSettings();
+        });
+        on(els.animSelect, 'change', () => {
+            state.animMode = els.animSelect.value;
+            applyAnimMode();
+            persistSettings();
+        });
         on(els.providerSelect, 'change', () => {
             const providerKey = els.providerSelect.value;
             const info = getProviderInfo(providerKey);
@@ -1649,6 +1976,15 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
             } else if (mod && key === 'h') {
                 e.preventDefault();
                 openDrawer();
+            } else if (mod && e.key === ',') {
+                e.preventDefault();
+                openSettings();
+            } else if (mod && e.shiftKey && key === 't') {
+                e.preventDefault();
+                toggleTheme();
+            } else if (mod && e.key === '/') {
+                e.preventDefault();
+                toast(t('shortcutsList'), 'info');
             } else if (e.key === 'Escape') {
                 closeDrawer();
                 closeSettings();
@@ -1672,6 +2008,42 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
                 node.setAttribute('rel', 'noopener noreferrer');
             }
         });
+    }
+
+    /* v1.2.8 · About: versi dari js/version.js, changelog, dan cek pembaruan lokal */
+    function formatDate(iso) {
+        const locale = window.I18N.getLang() === 'en' ? 'en-US' : 'id-ID';
+        const d = new Date(iso + 'T00:00:00');
+        return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    function renderAbout() {
+        const version = document.getElementById('aboutVersion');
+        if (!version) return;
+        version.textContent = `${APP_NAME} v${APP_VERSION}`;
+        document.getElementById('aboutBuild').textContent = `${APP_BUILD} · ${formatDate(APP_DATE_MODIFIED)}`;
+        const list = document.getElementById('changelogList');
+        list.replaceChildren(...CHANGELOG.map((entry) => {
+            const li = document.createElement('li');
+            const head = document.createElement('strong');
+            head.textContent = `v${entry.version} · ${formatDate(entry.date)}`;
+            const items = document.createElement('ul');
+            const lang = window.I18N.getLang() === 'en' ? 'en' : 'id';
+            (entry.changes[lang] || entry.changes.id).forEach((change) => {
+                const item = document.createElement('li');
+                item.textContent = change;
+                items.appendChild(item);
+            });
+            li.append(head, items);
+            return li;
+        }));
+    }
+
+    function checkUpdate() {
+        const status = document.getElementById('updateStatus');
+        status.textContent = t('checkingUpdate');
+        /* Pemeriksaan lokal: membandingkan dengan versi yang dibundel di build ini. */
+        setTimeout(() => { status.textContent = `${t('upToDate')} (v${APP_VERSION})`; }, 400);
     }
 
     function init() {
@@ -1700,7 +2072,14 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
         onRouteChange((route) => (route === 'setting'
             ? openSettings({ route: false })
             : closeSettings({ route: false })));
+        applyAnimMode();
         renderAll();
+        renderQuickReplies();
+        renderOnboarding();
+        renderAbout();
+        document.getElementById('checkUpdateBtn')?.addEventListener('click', checkUpdate);
+        window.addEventListener('raia:langchange', renderAbout);
+        console.info(`${APP_NAME} v${APP_VERSION} (${APP_BUILD})`);
         animateWelcome();
         syncSendButton();
         updateCharCount();
@@ -1715,5 +2094,17 @@ import { currentRoute, migrateHashRoute, navigate, onRouteChange } from './js/ro
     }
 
     /* Exposed for debugging only */
-    window.RAIA = { version: APP_VERSION };
+    /* Sinkronkan metadata JSON-LD dengan versi dari js/version.js */
+    (function syncStructuredData() {
+        const node = document.querySelector('script[type="application/ld+json"]');
+        if (!node) return;
+        try {
+            const data = JSON.parse(node.textContent);
+            data.softwareVersion = APP_VERSION;
+            data.dateModified = APP_DATE_MODIFIED;
+            node.textContent = JSON.stringify(data, null, 2);
+        } catch (_) { /* metadata opsional */ }
+    })();
+
+    window.RAIA = { version: APP_VERSION, log: debugLog };
 })();

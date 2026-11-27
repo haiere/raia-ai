@@ -1,6 +1,6 @@
 {
   "name": "raia-ai",
-  "version": "1.2.6",
+  "version": "1.2.8",
   "private": true,
   "description": "RAIA AI: client-side chat interface and Cloudflare Worker proxy",
   "type": "module",

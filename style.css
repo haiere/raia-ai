@@ -2002,3 +2002,107 @@ input[type="range"].range-input::-moz-range-progress {
     justify-content: center;
     padding: var(--space-6) var(--space-4) var(--space-8);
 }
+
+/* ─── v1.2.8 · About ─── */
+.about { display: grid; gap: 12px; margin-top: 8px; }
+.about-title { font-size: 1rem; margin: 0; }
+.about-version { font-weight: 600; margin: 0; }
+.about-build { margin: 0; opacity: 0.75; font-size: 0.9rem; }
+.about-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.about-status { margin: 0; font-size: 0.9rem; }
+.about-changelog summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.about-changelog ul { margin: 8px 0 0; padding-left: 20px; }
+
+/* ─── v1.2.8 · Mode animasi (Settings → Animasi) ─── */
+html[data-anim="off"] *,
+html[data-anim="off"] *::before,
+html[data-anim="off"] *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+}
+@keyframes raiaMsgFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes raiaMsgSlide { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+html[data-anim="fade"] .msg.is-new { animation: raiaMsgFade 0.28s ease-out both; }
+html[data-anim="slide"] .msg.is-new { animation: raiaMsgSlide 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+    html[data-anim] .msg.is-new { animation: none !important; }
+}
+
+/* ─── v1.2.8 · Edit pesan ─── */
+.msg-editor {
+    width: 100%;
+    min-height: 88px;
+    margin-top: 6px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--border-strong, currentColor);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    resize: vertical;
+}
+.msg-editor:focus-visible { outline: 2px solid var(--accent, #3B82F6); outline-offset: 2px; }
+.msg-edit-bar { margin-top: 8px; }
+.msg-edited { display: inline-block; margin-top: 4px; font-size: 0.75rem; opacity: 0.6; }
+
+/* ─── v1.2.8 · Saran balasan cepat ─── */
+.quick-replies {
+    justify-content: flex-start;
+    padding: 4px 16px 8px;
+    flex-wrap: wrap;
+}
+.quick-replies:not([hidden]) .chip {
+    animation: raiaChipIn 0.24s ease-out both;
+}
+.quick-replies .chip:nth-child(2) { animation-delay: 0.02s; }
+.quick-replies .chip:nth-child(3) { animation-delay: 0.04s; }
+.quick-replies .chip:nth-child(4) { animation-delay: 0.06s; }
+.quick-replies .chip:nth-child(5) { animation-delay: 0.08s; }
+.quick-replies .chip:nth-child(6) { animation-delay: 0.10s; }
+.quick-replies .chip:nth-child(7) { animation-delay: 0.12s; }
+@keyframes raiaChipIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+    .quick-replies:not([hidden]) .chip { animation: none; }
+}
+
+/* ─── v1.2.8 · Mode developer ─── */
+.msg-detail {
+    margin: 8px 0 0;
+    padding: 8px 10px;
+    font: 0.78rem/1.4 var(--font-mono, ui-monospace, monospace);
+    white-space: pre-wrap;
+    overflow-x: auto;
+    border-radius: 10px;
+    background: rgba(127, 127, 127, 0.12);
+    max-height: 180px;
+}
+
+/* ─── v1.2.8 · Onboarding ─── */
+.onboarding {
+    margin: 16px auto 0;
+    padding: 16px 18px;
+    max-width: 520px;
+    border-radius: 16px;
+    border: 1px solid var(--border-strong, currentColor);
+    background: rgba(127, 127, 127, 0.06);
+    animation: raiaMsgFade 0.3s ease-out both;
+}
+.onboarding[hidden] { display: none; }
+.onboarding-title { font-size: 1rem; margin: 0 0 8px; }
+.onboarding-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 0.92rem; }
+.onboarding-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 12px; }
+@media (prefers-reduced-motion: reduce) { .onboarding { animation: none; } }
+
+/* ─── v1.2.8 · Empty state ─── */
+.welcome-eyebrow {
+    margin: 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent, #3B82F6);
+}
+.welcome-title {
+    margin: 0;
+    color: inherit;
+}

@@ -13,7 +13,7 @@
 <br />
 
 <a href="https://hajir.is-a.dev/raia-ai/">
-  <img src="https://img.shields.io/badge/Live_Demo-hajir.is--a.dev%2Fraia--ai-3B82F6?style=for-the-badge&logo=netlify&logoColor=white" alt="Live Demo" />
+  <img src="https://img.shields.io/badge/Live_Demo-hajir.is--a.dev%2Fraia--ai-3B82F6?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live Demo" />
 </a>
 <a href="https://buymeacoffee.com/hajirstudio">
   <img src="https://img.shields.io/badge/Support_the_Project-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee" />
@@ -21,7 +21,7 @@
 
 <br />
 
-<img src="https://img.shields.io/badge/Version-v1.2.6-3B82F6?style=flat-square" alt="Version v1.2.6" />
+<img src="https://img.shields.io/badge/Version-v1.2.8-3B82F6?style=flat-square" alt="Version v1.2.8" />
 <img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="MIT License" />
 <img src="https://img.shields.io/badge/PRs-Welcome-brightgreen?style=flat-square" alt="PRs Welcome" />
 
@@ -47,6 +47,7 @@
 ## Table of Contents
 
 - [Overview](#overview)
+- [What's New in v1.2.8](#whats-new-in-v128)
 - [What's New in v1.2.6](#whats-new-in-v126)
 - [What's New in v1.2.4](#whats-new-in-v124)
 - [What's New in v1.2.3](#whats-new-in-v123)
@@ -110,6 +111,39 @@ RAIA is a client-side AI chat interface that connects to several large language 
 > With your own API key, requests go **directly from your browser** to the provider. The optional built-in Gemini option sends its requests through a small proxy on Cloudflare Workers, which holds the API keys on the server. If the built-in Gemini quota or key fails, the proxy can send the same request to OpenRouter (see [Privacy and Security](#privacy-and-security)). The proxy does not store conversations. Your own API keys stay on your device.
 
 ---
+
+## What's New in v1.2.8
+
+Version 1.2.8 is a large update to the chat experience, settings, and internal structure. The version number is kept in one place, `js/version.js`.
+
+| Area | Change |
+|---|---|
+| **Settings** | A **General** card holds language, animation, and quick replies. A **Developer mode** toggle sits under **Advanced**. An **About** section shows the version, build date, changelog, and a local update check. |
+| **Per-chat memory** | Each chat can have its own notes (up to 2000 characters). Notes are sent as context with every message in that chat. They can be turned off, edited, or cleared. |
+| **Editing** | Edit your own messages or an AI reply. Editing your message removes the replies after it and sends the message again. Edited messages are marked. |
+| **Animation** | Choose Off, Per word, Per paragraph, Typing, Fade, or Slide. Off also turns off the JavaScript animations. Reduced motion in your system settings is always respected. |
+| **Quick replies** | After each AI reply, seven suggestions appear: simpler, shorter, more detailed, more formal, more casual, translate, and continue. They fill the message box; they do not send by themselves. |
+| **Fallback provider** | Pick one of your saved custom providers as a backup. If the main provider fails with a temporary error (timeout, rate limit, server error, or network error), the request is sent to the backup. |
+| **Provider checks** | The app checks the model ID and the API key before sending. A clear message appears when something is missing. |
+| **Scroll** | The view follows a reply gradually while it streams, and stops as soon as you scroll yourself. The position of each chat is remembered when you switch chats during the same session. |
+| **Onboarding** | A three-step guide appears once for new users. |
+| **Shortcuts** | `Ctrl+,` opens Settings, `Ctrl+Shift+T` switches the theme, and `Ctrl+/` lists all shortcuts. |
+| **Errors** | Error messages no longer show raw server text. Developer mode shows the technical details with a copy button. Unexpected errors are logged and show one friendly notice. |
+| **Language** | Interface text is translated in both Indonesian and English. Changelog entries are bilingual. |
+| **Structure** | Memory and fallback rules live in `services/`. Provider metadata lives in `providers/registry.js`. See `docs/ARCHITECTURE.md`. |
+
+### Known limitations in v1.2.8
+
+- The fallback provider works only for requests with your own key. The built-in Gemini option already has its own backup on the server.
+- Built-in providers share one API key, so they cannot be used as a fallback. Use a custom provider with its own key.
+- Memory is not summarized automatically, and there is no memory indicator in the header yet.
+- Quick replies are fixed. You cannot yet add, remove, or reorder them.
+- Rich media (Mermaid diagrams, image preview), custom user name, and personas are not included yet.
+- Settings is grouped only partly. The Chat, Memory, Privacy, and Data sections are not separate yet.
+- The new interface features were checked with unit tests, not yet in a real browser on phones and desktops.
+
+<details>
+<summary><strong>Earlier updates (v1.2.2 to v1.2.6)</strong></summary>
 
 ## What's New in v1.2.6
 
@@ -210,6 +244,8 @@ This release fixes the header layout on phones, moves settings to its own page, 
 
 </details>
 
+</details>
+
 ---
 
 ## Features
@@ -224,6 +260,7 @@ This release fixes the header layout on phones, moves settings to its own page, 
 - **Model selection:** provider-specific model lists, or a custom model ID.
 - **Generation parameters:** temperature (0.0 to 2.0) and maximum answer length (256 to 8192 tokens).
 - **Connection test:** checks the key and model with a short request.
+- **Fallback provider:** a saved custom provider used automatically when the main one fails temporarily.
 
 </td>
 <td width="50%" valign="top">
@@ -236,6 +273,10 @@ This release fixes the header layout on phones, moves settings to its own page, 
 - **Copy and retry:** each assistant reply can be copied. The last reply can be retried.
 - **Stop generation:** a running reply can be stopped at any time.
 - **Suggestion chips:** quick-start prompts for common tasks.
+- **Quick replies:** simpler, shorter, more detailed, formal, casual, translate, and continue, after each reply.
+- **Edit messages:** edit your message and resend it, or edit an AI reply in place.
+- **Per-chat memory:** notes that travel with one chat only.
+- **Animation modes:** Off, Per word, Per paragraph, Typing, Fade, or Slide.
 
 </td>
 </tr>
@@ -248,7 +289,9 @@ This release fixes the header layout on phones, moves settings to its own page, 
 - **Dark and light theme:** toggled from the header. Dark is the default.
 - **Motion:** GSAP animations for key moments, disabled when reduced motion is requested.
 - **Online and offline status:** notices reflect the browser's network state.
-- **Keyboard shortcuts:** send, new line, focus, new chat, and history.
+- **Keyboard shortcuts:** send, new line, focus, new chat, history, settings, theme, and a shortcut list.
+- **Onboarding:** a three-step guide for new users, shown once.
+- **Developer mode:** technical error details and a copy button, under Advanced.
 - **No tracking, no telemetry:** the application does not collect usage data.
 - **Optional support link:** a Buy Me a Coffee link in the header and on the settings page.
 
@@ -410,7 +453,11 @@ Enter a proxy for providers that block direct browser calls. The proxy receives 
 | `Ctrl + K` | Focus the message field and open chat |
 | `Ctrl + N` | Start a new chat |
 | `Ctrl + H` | Open the history drawer |
-| `Escape` | Close the history drawer |
+| `Ctrl + ,` | Open settings |
+| `Ctrl + Shift + T` | Switch between light and dark theme |
+| `Ctrl + /` | Show the list of shortcuts |
+| `Ctrl + Enter` | Save an edit (while editing a message) |
+| `Escape` | Close the open panel (history, settings, model list), or cancel an edit |
 
 On a Mac, use `Cmd` in place of `Ctrl`.
 
@@ -421,13 +468,14 @@ On a Mac, use `Cmd` in place of `Ctrl`.
 RAIA keeps your data on your device, except for the built-in Gemini option described below.
 
 - The API key is stored in `localStorage` when you choose to remember it. Otherwise it is kept in `sessionStorage` and cleared when the browser session ends.
-- Chat history is stored in `localStorage` and is never sent to a third party.
+- Chat history and per-chat memory are stored in `localStorage` and are never sent to a third party. Memory is sent only to the provider you are chatting with, as part of the request.
 - No analytics, tracking, or telemetry is collected.
 - The app uses no cookies and no external services besides the provider APIs, the optional proxy, and the vendor libraries from CDN.
 - Requests go **directly from your browser** to the provider you select, when you use your own key.
 - The built-in Gemini option sends requests through the proxy. The proxy checks each request, adds the API keys on the server, and forwards it. It stores only a daily request counter per IP address. It does not store chats.
 - **Fallback to OpenRouter:** if the built-in Gemini request fails because of its quota or key, the same conversation is sent to OpenRouter using the app owner's OpenRouter key. The prompt is then handled by OpenRouter and the model it routes to. The reply shows `Provider: OpenRouter — Backup` so you know who answered.
 - Custom APIs send requests directly from your browser to the endpoint you enter.
+- **Fallback provider:** if you choose a custom provider as backup, a failed request is sent to that provider with its own key. Only temporary errors trigger it.
 - Assistant output is sanitized with DOMPurify before it is added to the page. Links in replies open in a new tab with `noopener noreferrer`.
 
 ---
@@ -478,17 +526,20 @@ Possible future improvements:
 <tr>
 <td width="50%" valign="top">
 
-- Streaming responses, token by token
-- A user-editable system prompt
+- Token streaming for providers that use your own key
+- Automatic summary for long chats
 - Export and import of chat history (JSON, Markdown)
 - Syntax highlighting for code blocks
+- Rich media: Mermaid diagrams and image preview
 
 </td>
 <td width="50%" valign="top">
 
+- Customizable quick replies
+- Chat personas and a personal name for greetings
+- Settings split into Chat, Memory, Privacy, and Data sections
+- Browser end-to-end tests for the main flows
 - More provider integrations
-- Response caching and offline support
-- More interface languages
 - A virtualized message list for very long chats
 
 </td>
@@ -572,11 +623,17 @@ The test suite uses Node's built-in test runner and needs no install step.
 npm test
 ```
 
+Run the tests after every change to `js/`, `providers/`, `services/`, or `raia-proxy/`.
+
 | File | Covers |
 |---|---|
 | `tests/worker.test.mjs` | Request validation, body building, reply parsing, error classification, origin checks, quota, fallback, and Turnstile in `raia-proxy/worker.js`. |
 | `tests/client.test.mjs` | Provider request shapes, the streaming client, settings persistence, slider helpers, and the token stream. |
 | `tests/integrity.test.mjs` | Every element ID used in JavaScript exists in `index.html`. Every translation key used with `t()` or `data-i18n` exists in both Indonesian and English. |
+| `tests/version.test.mjs` | The version in `js/version.js` matches `package.json`, the README badge, and the structured data. No version number is hardcoded in runtime code. |
+| `tests/request.test.mjs` | Chat memory reaches every provider format. Config checks reject missing or invalid values. Every error carries a technical detail. |
+| `tests/reveal.test.mjs` | Per-word, per-paragraph, and typing reveal modes never lose text, and unfinished paragraphs stay hidden. |
+| `tests/services.test.mjs` | Memory normalization and prompt text, retryable error rules, and fallback provider selection. |
 
 GitHub Actions runs `npm test` on every push and pull request (`.github/workflows/test.yml`).
 
@@ -647,8 +704,8 @@ GitHub Pages only serves static files, so it cannot run `worker.js` or keep an A
 
 | Component | Version | Status | Notes |
 |---|---|---|---|
-| Frontend (`index.html`, `script.js`, `js/`, `style.css`, `i18n.js`) | 1.2.6 | Ready | Needs `404.html` on GitHub Pages for `/chat` and `/setting`. |
-| Gemini proxy (`raia-proxy/worker.js`) | 1.2.6 | Ready to deploy | Redeploy after changing `ALLOWED_ORIGINS` or secrets. |
+| Frontend (`index.html`, `script.js`, `js/`, `providers/`, `services/`, `style.css`, `i18n.js`) | 1.2.8 | Ready | Needs `404.html` on GitHub Pages for `/chat` and `/setting`. |
+| Gemini proxy (`raia-proxy/worker.js`) | 1.2.8 | Ready to deploy | Redeploy after changing `ALLOWED_ORIGINS` or secrets. |
 | Built-in model | `gemini-2.5-flash-lite` | Active | Fallback to OpenRouter uses `google/gemini-2.5-flash-lite`. |
 | Free quota | 10 requests per IP per day | Active | Burst limit: 10 requests per 60 seconds through Cloudflare Rate Limiting. |
 | Gemini quota guard | Budget limit in Google Cloud Console | Manual | Set in the console. It is not part of the code. |
@@ -657,6 +714,27 @@ GitHub Pages only serves static files, so it cannot run `worker.js` or keep an A
 ---
 
 ## Changelog
+
+### v1.2.8 (November 28, 2026)
+
+- Central version and build in `js/version.js`. Version references in README, `package.json`, and `index.html` are synced.
+- Settings: General card, Developer mode, About section with a local update check and changelog.
+- Per-chat memory with on/off, edit, and clear.
+- Message editing for user and AI messages, with an "edited" mark.
+- Animation modes: Off, Per word, Per paragraph, Typing, Fade, and Slide.
+- Quick replies after each AI reply.
+- Fallback to a custom provider on temporary errors.
+- Provider configuration checks before sending. `providers/registry.js` and `docs/PROVIDERS.md`.
+- Error messages are translated and no longer show raw server text. Developer mode shows details.
+- Global error handler with an in-memory log (`window.RAIA.log`).
+- Auto scroll follows streaming replies gradually. Scroll position per chat is restored within a session.
+- Onboarding for new users, extra shortcuts, and a tagline on the empty state.
+- Interface and changelog text in Indonesian and English. Missing translation keys added.
+- Memory and fallback rules moved to `services/`. Tests: 66 passing.
+
+### v1.2.7 (November 25, 2026)
+
+- One version source for the frontend and the Worker, with a test that guards it.
 
 ### v1.2.6 (November 20, 2026)
 
@@ -783,6 +861,6 @@ Developed and maintained by Haiere and HajirStudio.
 
 <div align="center">
 <sub>
-Last updated: November 20, 2026 · RAIA v1.2.6
+Last updated: November 28, 2026 · RAIA v1.2.8
 </sub>
 </div>
