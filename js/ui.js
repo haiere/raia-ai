@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════
-   RAIA · Reflecting Tomorrow · v1.2.6
+   RAIA · Reflecting Tomorrow
    js/ui.js: interaksi DOM yang tidak tahu soal chat atau
    provider: slider, focus trap, dan deteksi keyboard mobile.
    ═══════════════════════════════════════════════════════ */

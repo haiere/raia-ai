@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════
-   RAIA · Reflecting Tomorrow · v1.2.6
+   RAIA · Reflecting Tomorrow
    js/chat.js: render Markdown dan LaTeX, serta penulisan
    token stream ke bubble jawaban. Tanpa state global.
    ═══════════════════════════════════════════════════════ */
@@ -91,25 +91,68 @@ export function renderMarkdown(source) {
    Teks dari stream ditambahkan ke message.content, lalu dirender ulang
    paling banyak sekali per frame. Render tidak dibatasi per paragraf.
    ═══════════════════════════════════════ */
-export function createTokenStream(message, { getBody, onFrame } = {}) {
+/* Mode tampilan teks bertahap. "off" menampilkan langsung seluruh teks. */
+export const REVEAL_MODES = ['word', 'paragraph', 'typing'];
+
+/* Batas teks yang boleh tampil berikutnya. Kecepatan naik kalau tertinggal jauh dari stream. */
+function nextReveal(text, shown, mode) {
+    const backlog = text.length - shown;
+    if (mode === 'typing') {
+        return Math.min(text.length, shown + 1 + Math.floor(backlog / 50));
+    }
+    if (mode === 'word') {
+        let budget = 1 + Math.floor(backlog / 120);
+        let i = shown;
+        while (budget > 0 && i < text.length) {
+            while (i < text.length && /\s/.test(text[i])) i += 1;
+            while (i < text.length && !/\s/.test(text[i])) i += 1;
+            budget -= 1;
+        }
+        return i;
+    }
+    /* paragraph: tampilkan hanya paragraf yang sudah selesai (berakhir dengan baris kosong) */
+    const end = text.indexOf('\n\n', shown);
+    return end === -1 ? shown : end + 2;
+}
+
+export function createTokenStream(message, { getBody, onBeforeFrame, onFrame, mode = 'off' } = {}) {
     let frame = 0;
+    let shown = 0;
+    let done = false;
+    const reveal = REVEAL_MODES.includes(mode) ? mode : 'off';
+
+    let painted = false;
 
     const paint = () => {
         frame = 0;
         const body = getBody ? getBody() : null;
         if (!body) return;
-        body.innerHTML = renderMarkdown(message.content);
+        const text = message.content;
+        const prev = shown;
+        if (reveal === 'off' || done) {
+            shown = text.length;
+        } else {
+            shown = Math.max(shown, nextReveal(text, shown, reveal));
+        }
+        /* Tidak ada yang baru untuk ditampilkan (mis. menunggu akhir paragraf): jangan render ulang */
+        if (painted && shown === prev && !done) return;
+        /* Dicatat sebelum DOM berubah, supaya keputusan ikut bawah tidak terpengaruh tinggi konten baru */
+        if (onBeforeFrame) onBeforeFrame(body);
+        body.innerHTML = renderMarkdown(text.slice(0, shown));
+        painted = true;
         if (onFrame) onFrame(body);
+        if (shown < text.length && shown !== prev) frame = requestAnimationFrame(paint);
     };
 
     return {
         push(text) {
-            message.content += text;
+            if (text) message.content += text;
             if (!frame) frame = requestAnimationFrame(paint);
         },
         flush() {
             if (frame) cancelAnimationFrame(frame);
             frame = 0;
+            done = true;
             paint();
         },
         cancel() {

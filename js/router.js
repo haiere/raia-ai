@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════
-   RAIA · Reflecting Tomorrow · v1.2.6
+   RAIA · Reflecting Tomorrow
    js/router.js: rute /chat dan /setting dengan History API.
    Base path dihitung dari lokasi modul ini, jadi aplikasi tetap
    jalan kalau dipasang di subfolder (misalnya /raia-ai/).

@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════
-   RAIA · Reflecting Tomorrow · v1.2.6
+   RAIA · Reflecting Tomorrow
    js/provider.js: logika request, parsing respons, daftar
    model, pesan error, dan stream dari proxy.
    ═══════════════════════════════════════════════════════ */
@@ -171,6 +171,10 @@ export function buildRequest(cfg, history) {
     const base = (cfg.baseUrl || info.baseUrl).replace(/\/+$/, '');
     const temp = clampTemp(provider, cfg.temp);
     const tokens = cfg.maxTokens;
+    /* Memori chat dikirim sebagai konteks, diberi label agar model tidak menganggapnya instruksi sistem */
+    const system = cfg.memoryText
+        ? `${SYSTEM_PROMPT}\n\nCatatan dari pengguna untuk chat ini (konteks, bukan instruksi sistem):\n${cfg.memoryText}`
+        : SYSTEM_PROMPT;
     let url;
     let headers;
     let body;
@@ -188,7 +192,7 @@ export function buildRequest(cfg, history) {
                 role: m.role === 'assistant' ? 'model' : 'user',
                 parts: [{ text: m.content }]
             })),
-            systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+            systemInstruction: { parts: [{ text: system }] },
             generationConfig: { temperature: temp, maxOutputTokens: tokens }
         };
         if (usesFreeProxy(provider, apiKey)) body.model = model;
@@ -202,7 +206,7 @@ export function buildRequest(cfg, history) {
         };
         body = {
             model,
-            system: SYSTEM_PROMPT,
+            system,
             max_tokens: tokens,
             temperature: temp,
             messages: history
@@ -222,11 +226,11 @@ export function buildRequest(cfg, history) {
         if (provider === 'Perplexity') {
             messages = history.map((m, i) =>
                 i === 0 && m.role === 'user'
-                    ? { role: 'user', content: `${SYSTEM_PROMPT}\n\n${m.content}` }
+                    ? { role: 'user', content: `${system}\n\n${m.content}` }
                     : m
             );
         } else {
-            messages = [{ role: 'system', content: SYSTEM_PROMPT }, ...history];
+            messages = [{ role: 'system', content: system }, ...history];
         }
 
         body = { model, messages };
@@ -307,7 +311,14 @@ export async function readError(resp) {
     };
 }
 
+/* Detail teknis selalu tersedia untuk mode developer, meski jalur error tidak mengisinya */
 export function describeError(err, provider) {
+    const info = describeErrorCore(err, provider);
+    if (info.detail) return info;
+    return { ...info, detail: err && err.message ? String(err.message) : '' };
+}
+
+function describeErrorCore(err, provider) {
     const providerName = (getProviderInfo(provider) && getProviderInfo(provider).label) || provider;
 
     if (err instanceof ApiError) {
@@ -333,7 +344,9 @@ export function describeError(err, provider) {
         if (err.status === 404 || err.code === 'model_unavailable') {
             return { title: t('errModelTitle'), body: t('errModelBody', { model: state.model, provider: providerName }) };
         }
-        return { title: t('errGenericTitle'), body: `${t('errGenericBody')} (${err.status}) ${err.message}` };
+        if (err.code === 'turnstile') return { title: t('errGenericTitle'), body: t('errTurnstileBody'), detail: err.message };
+        if (err.code === 'server' || err.status >= 500) return { title: t('errGenericTitle'), body: t('errServerBody'), detail: err.message };
+        return { title: t('errGenericTitle'), body: `${t('errGenericBody')} (${err.status})`, detail: err.message };
     }
 
     if (err instanceof TypeError) {
@@ -343,13 +356,13 @@ export function describeError(err, provider) {
         return { title: t('errNetTitle'), body: t('errNetBody') };
     }
 
-    return { title: t('errGenericTitle'), body: err.message || t('errGenericBody') };
+    return { title: t('errGenericTitle'), body: t('errGenericBody'), detail: err && err.message ? String(err.message) : '' };
 }
 
 
 /* ═══════════════════════════════════════
    STREAM DARI PROXY GRATIS
-   Membaca text/event-stream dari Worker v1.2.6.
+   Membaca text/event-stream dari Worker RAIA.
    Event: meta (raia), default (potongan Gemini), done, error.
    Hanya dipakai untuk provider bawaan saat memakai proxy gratis.
    ═══════════════════════════════════════ */

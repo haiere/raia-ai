@@ -1,12 +1,12 @@
 /* ═══════════════════════════════════════════════════════
-   RAIA · Reflecting Tomorrow · v1.2.6
+   RAIA · Reflecting Tomorrow
    js/settings.js: konstanta, konfigurasi, state, dan persistensi
    (localStorage / sessionStorage). Tanpa akses DOM.
    ═══════════════════════════════════════════════════════ */
 
 'use strict';
 
-export const APP_VERSION = '1.2.6';
+export { APP_BUILD, APP_DATE_MODIFIED, APP_NAME, APP_VERSION } from './version.js';
 export const SETTINGS_KEY = 'raia_settings_v122';
 export const SESSIONS_KEY = 'raia_sessions_v122';
 export const CUSTOM_KEY = 'raia_custom_v124';
@@ -19,6 +19,8 @@ export const TEST_TIMEOUT_MS = 20000;
 export const CONTEXT_LIMIT = 20;
 export const MAX_SESSIONS = 30;
 export const MAX_CUSTOM = 20;
+export const MEMORY_LIMIT = 2000;
+export const ANIM_MODES = ['off', 'word', 'paragraph', 'typing', 'fade', 'slide'];
 export const DEFAULT_PROVIDER = 'Gemini (Google)';
 export const CUSTOM_PREFIX = 'custom:';
 export const CUSTOM_COMPAT = ['openai', 'gemini', 'anthropic'];
@@ -116,6 +118,11 @@ export const state = {
     model: PROVIDERS[DEFAULT_PROVIDER].models[0],
     apiKey: '',
     remember: true,
+    animMode: 'fade',
+    fallbackProvider: '',
+    chatMemory: { enabled: true, text: '' },
+    quickReplies: true,
+    developerMode: false,
     baseUrl: '',
     proxyUrl: '',
     temp: 0.7,
@@ -249,6 +256,10 @@ export function loadSettings() {
     const saved = readJSON(SETTINGS_KEY, {});
     if (saved && getProviderInfo(saved.provider)) state.provider = saved.provider;
     state.remember = saved.remember !== false;
+    state.animMode = ANIM_MODES.includes(saved.animMode) ? saved.animMode : 'fade';
+    state.fallbackProvider = typeof saved.fallbackProvider === 'string' ? saved.fallbackProvider : '';
+    state.quickReplies = saved.quickReplies !== false;
+    state.developerMode = saved.developerMode === true;
     state.baseUrl = typeof saved.baseUrl === 'string' ? saved.baseUrl : '';
     state.proxyUrl = typeof saved.proxyUrl === 'string' ? saved.proxyUrl : '';
     state.temp = typeof saved.temp === 'number' ? clamp(saved.temp, 0, 2) : 0.7;
@@ -264,6 +275,10 @@ export function persistSettings() {
         provider: state.provider,
         model: state.model,
         remember: state.remember,
+        animMode: state.animMode,
+        fallbackProvider: state.fallbackProvider,
+        quickReplies: state.quickReplies,
+        developerMode: state.developerMode,
         baseUrl: state.baseUrl,
         proxyUrl: state.proxyUrl,
         temp: state.temp,
